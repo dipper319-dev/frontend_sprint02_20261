@@ -33,6 +33,7 @@ export default function Dashboard() {
     setTotalIncome(total);
   }, []);
 
+  const handleLogout = () => {
     toast.success("Sesión cerrada");
     navigate("/");
   };
