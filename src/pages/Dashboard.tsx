@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Logo } from "@/components/Logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +24,14 @@ const categoryData = [
 export default function Dashboard() {
   const navigate = useNavigate();
   const [userName] = useState("Usuario");
+
+  const [totalIncome, setTotalIncome] = useState(0);
+
+  useEffect(() => {
+    const incomes = JSON.parse(localStorage.getItem("incomes") || "[]");
+    const total = incomes.reduce((sum: number, i: { monto: number }) => sum + i.monto, 0);
+    setTotalIncome(total);
+  }, []);
 
   const handleLogout = () => {
     toast.success("Sesión cerrada");
@@ -128,6 +136,7 @@ export default function Dashboard() {
                   <TrendingUp size={24} className="text-income" />
                 </div>
                 <span className="text-sm font-medium text-foreground">Ingresos</span>
+                <span className="text-lg font-bold text-income">${totalIncome.toLocaleString("es-CL")}</span>
               </CardContent>
             </Card>
             <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow">
