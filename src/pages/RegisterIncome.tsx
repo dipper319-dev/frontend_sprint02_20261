@@ -21,6 +21,10 @@ export default function RegisterIncome() {
       return;
     }
     setError("");
+    // Save to localStorage
+    const incomes = JSON.parse(localStorage.getItem("incomes") || "[]");
+    incomes.push({ monto: value, descripcion, fecha: new Date().toISOString() });
+    localStorage.setItem("incomes", JSON.stringify(incomes));
     toast.success("Registro guardado exitosamente. Balance actualizado.");
     setMonto("");
     setDescripcion("");
