@@ -25,7 +25,14 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [userName] = useState("Usuario");
 
-  const handleLogout = () => {
+  const [totalIncome, setTotalIncome] = useState(0);
+
+  useEffect(() => {
+    const incomes = JSON.parse(localStorage.getItem("incomes") || "[]");
+    const total = incomes.reduce((sum: number, i: { monto: number }) => sum + i.monto, 0);
+    setTotalIncome(total);
+  }, []);
+
     toast.success("Sesión cerrada");
     navigate("/");
   };
