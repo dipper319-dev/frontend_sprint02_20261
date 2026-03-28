@@ -4,21 +4,11 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Menu,
   TrendingUp,
   TrendingDown,
   PieChart,
   FileText,
   Lightbulb,
-  LogOut,
-  KeyRound,
-  UserCog,
   DollarSign,
   Target,
 } from "lucide-react";
@@ -48,24 +38,6 @@ export default function Dashboard() {
         <span className="text-base font-semibold text-foreground">
           Hola, {userName}!
         </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon">
-              <Menu size={22} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem className="gap-2 cursor-pointer">
-              <KeyRound size={16} /> Cambiar contraseña
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2 cursor-pointer">
-              <UserCog size={16} /> Administrar cuenta
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive" onClick={handleLogout}>
-              <LogOut size={16} /> Cerrar sesión
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </header>
 
       {/* Content */}
@@ -151,7 +123,7 @@ export default function Dashboard() {
         <div>
           <h3 className="text-sm font-semibold text-foreground mb-3">Registros</h3>
           <div className="grid grid-cols-2 gap-3">
-            <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow">
+            <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow" onClick={() => navigate("/register-income")}>
               <CardContent className="flex flex-col items-center gap-2 py-5">
                 <div className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center">
                   <TrendingUp size={24} className="text-income" />
