@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Logo } from "@/components/Logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   TrendingUp,
   TrendingDown,
@@ -10,28 +12,50 @@ import {
   Lightbulb,
   DollarSign,
   Target,
+  Tags,
+  Settings,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatCurrency, getCategories, getExpenses, getIncomes, getMonthlyBudget, getTotal } from "@/lib/finance";
 
-const categoryData = [
-  { name: "Alimentación", percentage: 35, color: "hsl(152, 55%, 38%)" },
-  { name: "Transporte", percentage: 20, color: "hsl(38, 92%, 55%)" },
-  { name: "Entretenimiento", percentage: 15, color: "hsl(210, 80%, 55%)" },
-  { name: "Servicios", percentage: 18, color: "hsl(0, 72%, 51%)" },
-  { name: "Otros", percentage: 12, color: "hsl(280, 50%, 55%)" },
-];
+const chartColors = ["hsl(var(--primary))", "hsl(var(--accent))", "hsl(var(--info))", "hsl(var(--destructive))", "hsl(var(--warning))"];
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const [userName] = useState("Usuario");
-
   const [totalIncome, setTotalIncome] = useState(0);
+  const [totalExpenses, setTotalExpenses] = useState(0);
+  const [monthlyBudget, setMonthlyBudget] = useState(0);
+  const [categoryData, setCategoryData] = useState<Array<{ name: string; percentage: number; color: string }>>([]);
+  const [alertType, setAlertType] = useState<"preventive" | "critical" | null>(null);
 
   useEffect(() => {
-    const incomes = JSON.parse(localStorage.getItem("incomes") || "[]");
-    const total = incomes.reduce((sum: number, i: { monto: number }) => sum + i.monto, 0);
-    setTotalIncome(total);
+    const incomes = getIncomes();
+    const expenses = getExpenses();
+    const categories = getCategories();
+    const budget = getMonthlyBudget();
+    const expenseTotal = getTotal(expenses);
+    const categoryTotals = categories.map((category, index) => {
+      const total = expenses.filter((expense) => expense.categoriaId === category.id).reduce((sum, expense) => sum + expense.monto, 0);
+      return {
+        name: category.name,
+        percentage: expenseTotal > 0 ? Math.round((total / expenseTotal) * 100) : 0,
+        color: chartColors[index % chartColors.length],
+      };
+    }).filter((category) => category.percentage > 0);
+
+    setTotalIncome(getTotal(incomes));
+    setTotalExpenses(expenseTotal);
+    setMonthlyBudget(budget);
+    setCategoryData(categoryTotals.length ? categoryTotals : categories.slice(0, 5).map((category, index) => ({ name: category.name, percentage: 0, color: chartColors[index] })));
+
+    const usedPercentage = budget > 0 ? (expenseTotal / budget) * 100 : 0;
+    if (usedPercentage >= 100) setAlertType("critical");
+    else if (usedPercentage > 80) setAlertType("preventive");
   }, []);
+
+  const budgetPercentage = monthlyBudget > 0 ? Math.min((totalExpenses / monthlyBudget) * 100, 100) : 0;
 
   const handleLogout = () => {
     toast.success("Sesión cerrada");
@@ -46,6 +70,23 @@ export default function Dashboard() {
           Hola, {userName}!
         </span>
       </header>
+
+      <Dialog open={!!alertType} onOpenChange={(open) => !open && setAlertType(null)}>
+        <DialogContent className="max-w-sm rounded-lg border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className={`flex items-center gap-2 ${alertType === "critical" ? "text-destructive" : "text-warning"}`}>
+              <AlertTriangle size={22} />
+              {alertType === "critical" ? "ALERTA CRÍTICA" : "ALERTA PREVENTIVA"}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {alertType === "critical"
+              ? "Has alcanzado o superado el 100% de tu presupuesto mensual. Revisa tus gastos para evitar desbalances."
+              : "Has superado el 80% de tu presupuesto mensual. Considera reducir tus próximos gastos."}
+          </p>
+          <Button className="gradient-hero text-primary-foreground" onClick={() => setAlertType(null)}>Entendido</Button>
+        </DialogContent>
+      </Dialog>
 
       {/* Content */}
       <main className="max-w-lg mx-auto px-4 py-6 space-y-5">
@@ -64,9 +105,13 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
-              <div className="h-full gradient-hero rounded-full transition-all" style={{ width: "62%" }} />
+              <div className={`h-full rounded-full transition-all ${budgetPercentage >= 100 ? "bg-destructive" : "gradient-hero"}`} style={{ width: `${budgetPercentage}%` }} />
             </div>
-            <p className="text-xs text-muted-foreground mt-1.5">62% utilizado</p>
+            <div className="flex items-center justify-between mt-1.5 text-xs text-muted-foreground">
+              <span>{Math.round(budgetPercentage)}% utilizado</span>
+              <span>{formatCurrency(totalExpenses)} / {monthlyBudget ? formatCurrency(monthlyBudget) : "Sin límite"}</span>
+            </div>
+            <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => navigate("/budget")}>Configurar presupuesto</Button>
           </CardContent>
         </Card>
 
@@ -79,7 +124,7 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-destructive">-$250.000</p>
+            <p className={`text-3xl font-bold ${totalIncome - totalExpenses < 0 ? "text-destructive" : "text-income"}`}>{formatCurrency(totalIncome - totalExpenses)}</p>
           </CardContent>
         </Card>
 
@@ -139,12 +184,13 @@ export default function Dashboard() {
                 <span className="text-lg font-bold text-income">${totalIncome.toLocaleString("es-CL")}</span>
               </CardContent>
             </Card>
-            <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow">
+            <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow" onClick={() => navigate("/register-expense")}>
               <CardContent className="flex flex-col items-center gap-2 py-5">
                 <div className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center">
                   <TrendingDown size={24} className="text-expense" />
                 </div>
                 <span className="text-sm font-medium text-foreground">Gastos</span>
+                <span className="text-lg font-bold text-expense">{formatCurrency(totalExpenses)}</span>
               </CardContent>
             </Card>
           </div>
@@ -160,15 +206,19 @@ export default function Dashboard() {
               <span className="text-sm font-medium text-foreground">Reportes</span>
             </CardContent>
           </Card>
-          <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow">
+          <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow" onClick={() => navigate("/categories")}>
             <CardContent className="flex flex-col items-center gap-2 py-5">
               <div className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center">
-                <Lightbulb size={24} className="text-warning" />
+                <Tags size={24} className="text-warning" />
               </div>
-              <span className="text-sm font-medium text-foreground">Recomendaciones</span>
+              <span className="text-sm font-medium text-foreground">Categorías</span>
             </CardContent>
           </Card>
         </div>
+
+        <Button variant="ghost" className="w-full gap-2" onClick={() => navigate("/budget")}>
+          <Settings size={18} /> Ajustar presupuesto mensual
+        </Button>
       </main>
     </div>
   );
