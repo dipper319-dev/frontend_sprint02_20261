@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
+import { getIncomes, saveIncomes } from "@/lib/finance";
 
 export default function RegisterIncome() {
   const navigate = useNavigate();
@@ -21,13 +22,13 @@ export default function RegisterIncome() {
       return;
     }
     setError("");
-    // Save to localStorage
-    const incomes = JSON.parse(localStorage.getItem("incomes") || "[]");
-    incomes.push({ monto: value, descripcion, fecha: new Date().toISOString() });
-    localStorage.setItem("incomes", JSON.stringify(incomes));
+    const incomes = getIncomes();
+    incomes.push({ id: crypto.randomUUID(), monto: value, descripcion: descripcion.trim(), fecha: new Date().toISOString() });
+    saveIncomes(incomes);
     toast.success("Registro guardado exitosamente. Balance actualizado.");
     setMonto("");
     setDescripcion("");
+    navigate("/dashboard");
   };
 
   return (
