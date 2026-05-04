@@ -17,7 +17,15 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency, getCategories, getExpenses, getIncomes, getMonthlyBudget, getTotal } from "@/lib/finance";
+import { 
+  formatCurrency, 
+  getCategories, 
+  getExpensesFromBackend, 
+  getBalanceFromBackend,
+  getIncomesFromBackend,
+  getMonthlyBudget, 
+  getTotal 
+} from "@/lib/finance";
 
 const chartColors = ["hsl(var(--primary))", "hsl(var(--accent))", "hsl(var(--info))", "hsl(var(--destructive))", "hsl(var(--warning))"];
 
@@ -29,38 +37,94 @@ export default function Dashboard() {
   const [monthlyBudget, setMonthlyBudget] = useState(0);
   const [categoryData, setCategoryData] = useState<Array<{ name: string; percentage: number; color: string }>>([]);
   const [alertType, setAlertType] = useState<"preventive" | "critical" | null>(null);
+  const [loading, setLoading] = useState(true);
 
+  // ✨ HU-008: Cargar datos (ingresos + gastos del backend)
   useEffect(() => {
-    const incomes = getIncomes();
-    const expenses = getExpenses();
-    const categories = getCategories();
-    const budget = getMonthlyBudget();
-    const expenseTotal = getTotal(expenses);
-    const categoryTotals = categories.map((category, index) => {
-      const total = expenses.filter((expense) => expense.categoriaId === category.id).reduce((sum, expense) => sum + expense.monto, 0);
-      return {
-        name: category.name,
-        percentage: expenseTotal > 0 ? Math.round((total / expenseTotal) * 100) : 0,
-        color: chartColors[index % chartColors.length],
-      };
-    }).filter((category) => category.percentage > 0);
+    const loadData = async () => {
+      try {
+        setLoading(true);
 
-    setTotalIncome(getTotal(incomes));
-    setTotalExpenses(expenseTotal);
-    setMonthlyBudget(budget);
-    setCategoryData(categoryTotals.length ? categoryTotals : categories.slice(0, 5).map((category, index) => ({ name: category.name, percentage: 0, color: chartColors[index] })));
+        // ✨ NUEVO: Obtener ingresos del backend
+        const incomes = await getIncomesFromBackend();
+        const incomesTotal = getTotal(incomes);
+        setTotalIncome(incomesTotal);
 
-    const usedPercentage = budget > 0 ? (expenseTotal / budget) * 100 : 0;
-    if (usedPercentage >= 100) setAlertType("critical");
-    else if (usedPercentage > 80) setAlertType("preventive");
+        // Obtener balance desde el backend (gastos)
+        const balance = await getBalanceFromBackend();
+        
+        if (balance) {
+          setTotalExpenses(balance.totalGastos);
+          
+          // Calcular alerta basada en presupuesto
+          const budget = getMonthlyBudget();
+          setMonthlyBudget(budget);
+          
+          const usedPercentage = budget > 0 ? (balance.totalGastos / budget) * 100 : 0;
+          if (usedPercentage >= 100) setAlertType("critical");
+          else if (usedPercentage > 80) setAlertType("preventive");
+        } else {
+          const budget = getMonthlyBudget();
+          setMonthlyBudget(budget);
+        }
+
+        // Obtener gastos del backend para categorías
+        const expenses = await getExpensesFromBackend();
+        const categories = getCategories();
+        
+        const expenseTotal = getTotal(expenses);
+        const categoryTotals = categories
+          .map((category, index) => {
+            const total = expenses
+              .filter((expense) => expense.categoriaId === category.id)
+              .reduce((sum, expense) => sum + expense.monto, 0);
+            return {
+              name: category.name,
+              percentage: expenseTotal > 0 ? Math.round((total / expenseTotal) * 100) : 0,
+              color: chartColors[index % chartColors.length],
+            };
+          })
+          .filter((category) => category.percentage > 0);
+
+        setCategoryData(
+          categoryTotals.length 
+            ? categoryTotals 
+            : categories.slice(0, 5).map((category, index) => ({ 
+                name: category.name, 
+                percentage: 0, 
+                color: chartColors[index] 
+              }))
+        );
+
+      } catch (error) {
+        console.error("Error al cargar datos:", error);
+        toast.error("Error al cargar datos");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadData();
   }, []);
 
   const budgetPercentage = monthlyBudget > 0 ? Math.min((totalExpenses / monthlyBudget) * 100, 100) : 0;
 
   const handleLogout = () => {
     toast.success("Sesión cerrada");
+    localStorage.removeItem("authToken");
     navigate("/");
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <p className="mt-2 text-muted-foreground">Cargando...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -69,6 +133,9 @@ export default function Dashboard() {
         <span className="text-base font-semibold text-foreground">
           Hola, {userName}!
         </span>
+        <Button variant="ghost" size="sm" onClick={handleLogout}>
+          Cerrar sesión
+        </Button>
       </header>
 
       <Dialog open={!!alertType} onOpenChange={(open) => !open && setAlertType(null)}>
@@ -105,13 +172,18 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
-              <div className={`h-full rounded-full transition-all ${budgetPercentage >= 100 ? "bg-destructive" : "gradient-hero"}`} style={{ width: `${budgetPercentage}%` }} />
+              <div 
+                className={`h-full rounded-full transition-all ${budgetPercentage >= 100 ? "bg-destructive" : "gradient-hero"}`} 
+                style={{ width: `${budgetPercentage}%` }} 
+              />
             </div>
             <div className="flex items-center justify-between mt-1.5 text-xs text-muted-foreground">
               <span>{Math.round(budgetPercentage)}% utilizado</span>
               <span>{formatCurrency(totalExpenses)} / {monthlyBudget ? formatCurrency(monthlyBudget) : "Sin límite"}</span>
             </div>
-            <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => navigate("/budget")}>Configurar presupuesto</Button>
+            <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => navigate("/budget")}>
+              Configurar presupuesto
+            </Button>
           </CardContent>
         </Card>
 
@@ -124,7 +196,9 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className={`text-3xl font-bold ${totalIncome - totalExpenses < 0 ? "text-destructive" : "text-income"}`}>{formatCurrency(totalIncome - totalExpenses)}</p>
+            <p className={`text-3xl font-bold ${totalIncome - totalExpenses < 0 ? "text-destructive" : "text-income"}`}>
+              {formatCurrency(totalIncome - totalExpenses)}
+            </p>
           </CardContent>
         </Card>
 
@@ -181,9 +255,10 @@ export default function Dashboard() {
                   <TrendingUp size={24} className="text-income" />
                 </div>
                 <span className="text-sm font-medium text-foreground">Ingresos</span>
-                <span className="text-lg font-bold text-income">${totalIncome.toLocaleString("es-CL")}</span>
+                <span className="text-lg font-bold text-income">{formatCurrency(totalIncome)}</span>
               </CardContent>
             </Card>
+            {/* ✨ HU-008: Card de gastos muestra datos del backend */}
             <Card className="shadow-card cursor-pointer hover:shadow-elevated transition-shadow" onClick={() => navigate("/register-expense")}>
               <CardContent className="flex flex-col items-center gap-2 py-5">
                 <div className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center">

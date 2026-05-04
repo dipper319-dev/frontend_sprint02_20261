@@ -15,15 +15,44 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError("");
+
     if (!email || !password) {
       setError("*Datos ingresados son incorrectos");
       return;
     }
-    toast.success("Inicio de sesión exitoso");
-    navigate("/dashboard");
+
+    setCargando(true);
+    try {
+      // Le pegamos al back con el email y password
+      const response = await fetch("http://localhost:8080/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      if (!response.ok) {
+        setError("*Correo o contraseña incorrectos");
+        return;
+      }
+
+      const data = await response.json();
+
+      // Guardamos el token para usarlo en las demás peticiones
+      localStorage.setItem("authToken", data.token);  // ← Cambia "token" por "authToken"
+
+      toast.success("Inicio de sesión exitoso");
+      navigate("/dashboard");
+
+    } catch (err) {
+      setError("*Error al conectar con el servidor");
+    } finally {
+      setCargando(false);
+    }
   };
 
   return (
@@ -69,8 +98,8 @@ export default function Login() {
 
           {error && <p className="text-destructive text-xs">{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full text-base font-semibold">
-            Ingresar
+          <Button type="submit" size="lg" className="w-full text-base font-semibold" disabled={cargando}>
+            {cargando ? "Ingresando..." : "Ingresar"}
           </Button>
         </form>
 

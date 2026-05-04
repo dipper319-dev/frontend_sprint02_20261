@@ -20,13 +20,49 @@ export default function Categories() {
     saveCategories(next);
   };
 
-  const addCategory = (e: React.FormEvent) => {
+  const addCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = name.trim();
     if (!cleanName) return;
-    persist([...categories, { id: crypto.randomUUID(), name: cleanName }]);
-    setName("");
-    toast.success("Categoría agregada");
+
+    try {
+      const token = localStorage.getItem("authToken");
+      if (!token) {
+        toast.error("No estás autenticado");
+        return;
+      }
+
+      // ✨ Guardar en el backend
+      const response = await fetch("http://localhost:8080/api/categorias", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          nombre: cleanName,
+          descripcion: "",
+          color: "#000000",
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.mensaje || "Error al crear categoría");
+      }
+
+      const data = await response.json();
+      
+      // Agregar a la lista local
+      const newCategory = { id: String(data.data.id), name: cleanName };
+      persist([...categories, newCategory]);
+      setName("");
+      toast.success("Categoría agregada");
+
+    } catch (err: any) {
+      toast.error(err.message);
+      console.error("Error:", err);
+    }
   };
 
   const saveEdit = (id: string) => {

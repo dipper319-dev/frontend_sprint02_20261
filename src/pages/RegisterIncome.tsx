@@ -6,29 +6,66 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
-import { getIncomes, saveIncomes } from "@/lib/finance";
 
 export default function RegisterIncome() {
   const navigate = useNavigate();
   const [monto, setMonto] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError("");
+
     const value = parseFloat(monto);
     if (!monto || isNaN(value) || value <= 0) {
       setError("El monto debe ser superior a cero");
       return;
     }
-    setError("");
-    const incomes = getIncomes();
-    incomes.push({ id: crypto.randomUUID(), monto: value, descripcion: descripcion.trim(), fecha: new Date().toISOString() });
-    saveIncomes(incomes);
-    toast.success("Registro guardado exitosamente. Balance actualizado.");
-    setMonto("");
-    setDescripcion("");
-    navigate("/dashboard");
+
+    setCargando(true);
+    try {
+      // ✨ HU-008: Obtener token
+      const token = localStorage.getItem("authToken");
+
+      if (!token) {
+        setError("No estás autenticado. Por favor, inicia sesión.");
+        navigate("/");
+        return;
+      }
+
+      // ✨ HU-008: Llamar a /api/transactions con tipo INGRESO
+      const response = await fetch("http://localhost:8080/api/transactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          monto: value,
+          descripcion: descripcion.trim() || "Ingreso",
+          tipo: "INGRESO",
+          categoria: "OTROS",  // Obligatorio por ahora
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || data.mensaje || "Error al registrar el ingreso");
+      }
+
+      toast.success("Ingreso guardado exitosamente. Balance actualizado.");
+      setMonto("");
+      setDescripcion("");
+      navigate("/dashboard");
+
+    } catch (err: any) {
+      setError(err.message || "Error al conectar con el servidor");
+      console.error("Error detallado:", err);
+    } finally {
+      setCargando(false);
+    }
   };
 
   return (
@@ -54,7 +91,10 @@ export default function RegisterIncome() {
               type="number"
               placeholder="0"
               value={monto}
-              onChange={(e) => { setMonto(e.target.value); setError(""); }}
+              onChange={(e) => { 
+                setMonto(e.target.value); 
+                setError(""); 
+              }}
               className="text-lg"
               min="0"
               step="any"
@@ -77,8 +117,12 @@ export default function RegisterIncome() {
             <p className="text-sm text-destructive font-medium">{error}</p>
           )}
 
-          <Button type="submit" className="w-full gradient-hero text-primary-foreground font-semibold h-12 text-base">
-            Registrar
+          <Button 
+            type="submit" 
+            disabled={cargando}
+            className="w-full gradient-hero text-primary-foreground font-semibold h-12 text-base"
+          >
+            {cargando ? "Guardando..." : "Registrar"}
           </Button>
 
           <p className="text-xs text-muted-foreground text-center">
